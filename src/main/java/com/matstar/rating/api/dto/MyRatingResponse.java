@@ -8,6 +8,8 @@ public record MyRatingResponse(
         Long restaurantId,
         String restaurantName,
         String restaurantCategory,
+        String restaurantProvider,
+        String restaurantProviderPlaceId,
         BigDecimal score,
         String review,
         LocalDate visitedAt
