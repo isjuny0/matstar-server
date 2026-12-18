@@ -415,6 +415,8 @@ class RatingControllerTest {
                 .andExpect(jsonPath("$.content.content[0].ratingId").value(thirdRating.path("content").path("id").asInt()))
                 .andExpect(jsonPath("$.content.content[0].restaurantId").value(thirdRestaurant.getId().intValue()))
                 .andExpect(jsonPath("$.content.content[0].restaurantName").value(thirdRestaurant.getName()))
+                .andExpect(jsonPath("$.content.content[0].restaurantProvider").value(thirdRestaurant.getProvider()))
+                .andExpect(jsonPath("$.content.content[0].restaurantProviderPlaceId").value(thirdRestaurant.getProviderPlaceId()))
                 .andExpect(jsonPath("$.content.content[0].restaurantCategory").value(thirdRestaurant.getCategory()))
                 .andExpect(jsonPath("$.content.content[0].visitedAt").value("2026-08-12"))
                 .andExpect(jsonPath("$.content.content[1].ratingId").value(secondRating.path("content").path("id").asInt()))

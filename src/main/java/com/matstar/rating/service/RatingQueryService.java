@@ -117,6 +117,8 @@ public class RatingQueryService {
                 restaurant.getId(),
                 restaurant.getName(),
                 restaurant.getCategory(),
+                restaurant.getProvider(),
+                restaurant.getProviderPlaceId(),
                 rating.getScore(),
                 rating.getReview(),
                 rating.getVisitedAt().atZone(ZoneId.of("Asia/Seoul")).toLocalDate()
