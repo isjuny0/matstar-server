@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.matstar.global.exception.ApiException;
 import com.matstar.global.exception.GlobalErrorCode;
 import com.matstar.restaurant.entity.RestaurantEntity;
+import com.matstar.restaurant.support.RestaurantCategoryNormalizer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -17,14 +18,18 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 @Component
 @RequiredArgsConstructor
 public class KakaoLocalRestaurantClient {
 
     private static final String PROVIDER = "KAKAO";
-    private static final String CATEGORY_GROUP_CODE_FD6 = "FD6";
+    private static final String CAFE_CATEGORY_GROUP_CODE = "CE7";
+    private static final List<String> SUPPORTED_CATEGORY_GROUP_CODES = List.of("FD6", CAFE_CATEGORY_GROUP_CODE);
     private static final String DEFAULT_BASE_URL = "https://dapi.kakao.com";
 
     private final ObjectMapper objectMapper;
@@ -38,30 +43,52 @@ public class KakaoLocalRestaurantClient {
     public List<RestaurantEntity> searchNearby(double latitude, double longitude, int radiusMeters, int limit) {
         validateConfiguration();
 
-        String uri = baseUrl + "/v2/local/search/category.json?category_group_code=" + CATEGORY_GROUP_CODE_FD6
-                + "&x=" + longitude
-                + "&y=" + latitude
-                + "&radius=" + radiusMeters
-                + "&size=" + limit;
-        return fetchRestaurants(uri);
+        return fetchByCategoryGroup(categoryGroupCode ->
+                baseUrl + "/v2/local/search/category.json?category_group_code=" + categoryGroupCode
+                        + "&x=" + longitude
+                        + "&y=" + latitude
+                        + "&radius=" + radiusMeters
+                        + "&size=" + limit
+                        + "&sort=distance");
     }
 
     public List<RestaurantEntity> searchByKeyword(String query, Double latitude, Double longitude, int limit) {
         validateConfiguration();
 
         String encodedQuery = URLEncoder.encode(query, StandardCharsets.UTF_8);
+        return fetchByCategoryGroup(categoryGroupCode ->
+                keywordSearchUri(encodedQuery, latitude, longitude, limit, categoryGroupCode));
+    }
+
+    private String keywordSearchUri(
+            String encodedQuery,
+            Double latitude,
+            Double longitude,
+            int limit,
+            String categoryGroupCode
+    ) {
         StringBuilder uri = new StringBuilder(baseUrl)
                 .append("/v2/local/search/keyword.json?query=")
                 .append(encodedQuery)
                 .append("&category_group_code=")
-                .append(CATEGORY_GROUP_CODE_FD6)
+                .append(categoryGroupCode)
                 .append("&size=")
                 .append(limit);
         if (latitude != null && longitude != null) {
             uri.append("&x=").append(longitude);
             uri.append("&y=").append(latitude);
         }
-        return fetchRestaurants(uri.toString());
+        return uri.toString();
+    }
+
+    private List<RestaurantEntity> fetchByCategoryGroup(Function<String, String> uriBuilder) {
+        Map<String, RestaurantEntity> restaurantsByPlaceId = new LinkedHashMap<>();
+        for (String categoryGroupCode : SUPPORTED_CATEGORY_GROUP_CODES) {
+            List<RestaurantEntity> restaurants = fetchRestaurants(uriBuilder.apply(categoryGroupCode));
+            restaurants.forEach(restaurant ->
+                    restaurantsByPlaceId.putIfAbsent(restaurant.getProviderPlaceId(), restaurant));
+        }
+        return List.copyOf(restaurantsByPlaceId.values());
     }
 
     private void validateConfiguration() {
@@ -92,7 +119,7 @@ public class KakaoLocalRestaurantClient {
                             PROVIDER,
                             document.id(),
                             document.placeName(),
-                            document.categoryName(),
+                            displayCategory(document),
                             firstNonBlank(document.roadAddressName(), document.addressName()),
                             document.addressName(),
                             parseDouble(document.y()),
@@ -110,7 +137,16 @@ public class KakaoLocalRestaurantClient {
     }
 
     private boolean isRestaurantCategory(Document document) {
-        return CATEGORY_GROUP_CODE_FD6.equals(document.categoryGroupCode());
+        return document.categoryGroupCode() != null
+                && SUPPORTED_CATEGORY_GROUP_CODES.contains(document.categoryGroupCode());
+    }
+
+    private String displayCategory(Document document) {
+        if (CAFE_CATEGORY_GROUP_CODE.equals(document.categoryGroupCode())
+                && !"카페".equals(RestaurantCategoryNormalizer.normalizeCategoryKey(document.categoryName()))) {
+            return "카페";
+        }
+        return document.categoryName();
     }
 
     private String firstNonBlank(String first, String second) {

@@ -28,20 +28,28 @@ public class RestaurantService {
                 kakaoLocalRestaurantClient.searchNearby(latitude, longitude, radiusMeters, limit),
                 latitude,
                 longitude
-        );
+        ).stream().limit(limit).toList();
     }
 
     public List<RestaurantPreviewResponse> search(String query, Double latitude, Double longitude, int limit) {
         String normalizedQuery = validateAndNormalizeSearchQuery(query);
         validateSearchCoordinates(latitude, longitude);
         validatePositive(limit);
-        return toPreviewResponses(
+        List<RestaurantPreviewResponse> responses = toPreviewResponses(
                 kakaoLocalRestaurantClient.searchByKeyword(query, latitude, longitude, limit).stream()
                         .filter(restaurant -> matchesSearchQuery(restaurant, normalizedQuery))
                         .toList(),
                 latitude,
                 longitude
         );
+
+        if (latitude == null) {
+            return responses.stream()
+                    .sorted(Comparator.comparingInt(response -> searchMatchPriority(response, normalizedQuery)))
+                    .limit(limit)
+                    .toList();
+        }
+        return responses.stream().limit(limit).toList();
     }
 
     public RestaurantResponse resolve(RestaurantResolveRequest request) {
@@ -78,6 +86,20 @@ public class RestaurantService {
                 * Math.pow(Math.sin(deltaLongitude / 2), 2);
         double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         return Math.round(earthRadiusMeters * c);
+    }
+
+    private int searchMatchPriority(RestaurantPreviewResponse response, String normalizedQuery) {
+        String name = normalizeForSearch(response.name());
+        if (name.equals(normalizedQuery)) {
+            return 0;
+        }
+        if (name.startsWith(normalizedQuery)) {
+            return 1;
+        }
+        if (name.contains(normalizedQuery)) {
+            return 2;
+        }
+        return 3;
     }
 
     private boolean matchesSearchQuery(RestaurantEntity restaurant, String normalizedQuery) {
