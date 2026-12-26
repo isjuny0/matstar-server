@@ -74,6 +74,51 @@ class RatingControllerTest {
     }
 
     @Test
+    @DisplayName("카페를 선택해 DB에 저장하고 평점을 등록 및 조회할 수 있다")
+    void createRatingForResolvedCafe() throws Exception {
+        // given
+        String accessToken = loginAndGetAccessToken("rating-cafe-token");
+        String resolveBody = """
+                {
+                  "provider": "KAKAO",
+                  "providerPlaceId": "ce7-cafe-test",
+                  "name": "테스트 카페",
+                  "category": "음식점 > 카페 > 커피전문점",
+                  "address": "서울",
+                  "latitude": 37.5665,
+                  "longitude": 126.9780
+                }
+                """;
+        String resolvedBody = mockMvc.perform(post("/api/restaurants/resolve")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resolveBody))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        Long restaurantId = objectMapper.readTree(resolvedBody).path("content").path("id").asLong();
+
+        // when
+        JsonNode created = postRating(accessToken, "rating-cafe-key", """
+                {"restaurantId": %d, "score": 4.5}
+                """.formatted(restaurantId));
+
+        // then
+        assertThat(created.path("content").path("restaurantId").asLong()).isEqualTo(restaurantId);
+        assertThat(restaurantRepository.findById(restaurantId).orElseThrow().getCategoryKey()).isEqualTo("카페");
+        mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}", restaurantId)
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.myRating.score").value(4.5));
+        mockMvc.perform(get("/api/map/ratings")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .param("bbox", "126.97,37.56,126.99,37.58")
+                        .param("category", "카페")
+                        .param("limit", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.items[0].restaurantId").value(restaurantId.intValue()));
+    }
+
+    @Test
     @DisplayName("같은 멱등 키는 한 번만 저장된다")
     void createRatingStoresOnceForSameIdempotencyKey() throws Exception {
         // given

@@ -49,6 +49,46 @@ class RestaurantServiceTest {
     }
 
     @Test
+    @DisplayName("식당과 카페를 거리순으로 합쳐 요청 개수만 반환한다")
+    void findNearbyLimitsCombinedResults() {
+        // given
+        RestaurantEntity restaurant = new RestaurantEntity(
+                "KAKAO", "food", "식당", "한식", "서울", 37.5656, 126.9780);
+        RestaurantEntity cafe = new RestaurantEntity(
+                "KAKAO", "cafe", "카페", "음식점 > 카페", "서울", 37.5665, 126.9780);
+        when(kakaoLocalRestaurantClient.searchNearby(37.5665, 126.9780, 200, 1))
+                .thenReturn(List.of(restaurant, cafe));
+
+        // when
+        var responses = restaurantService.findNearby(37.5665, 126.9780, 200, 1);
+
+        // then
+        assertThat(responses).hasSize(1);
+        assertThat(responses.get(0).providerPlaceId()).isEqualTo("cafe");
+        assertThat(responses.get(0).category()).isEqualTo("카페");
+    }
+
+    @Test
+    @DisplayName("좌표 없는 검색은 업종 일치보다 정확히 일치한 카페 이름을 우선한다")
+    void searchPrioritizesExactCafeNameWithoutCoordinates() {
+        // given
+        RestaurantEntity partialMatch = new RestaurantEntity(
+                "KAKAO", "food", "카페거리식당", "한식", "서울", 37.5656, 126.9780);
+        RestaurantEntity exactMatch = new RestaurantEntity(
+                "KAKAO", "cafe", "카페", "음식점 > 카페", "서울", 37.5665, 126.9780);
+        when(kakaoLocalRestaurantClient.searchByKeyword("카페", null, null, 1))
+                .thenReturn(List.of(partialMatch, exactMatch));
+
+        // when
+        var responses = restaurantService.search("카페", null, null, 1);
+
+        // then
+        assertThat(responses).hasSize(1);
+        assertThat(responses.get(0).providerPlaceId()).isEqualTo("cafe");
+        assertThat(responses.get(0).distanceMeters()).isNull();
+    }
+
+    @Test
     @DisplayName("주변 식당 조회는 같은 요청이 반복되면 매번 Kakao를 호출한다")
     void findNearbyCallsKakaoEveryTime() {
         // given
