@@ -110,6 +110,64 @@ class KakaoLocalRestaurantClientTest {
     }
 
     @Test
+    @DisplayName("20개 주변 조회는 카카오 크기를 15로 제한하고 다음 페이지가 있는 그룹만 조회한다")
+    void searchNearbyLoadsSecondPageForExpandedLimit() throws IOException {
+        // given
+        List<String> requestedQueries = new CopyOnWriteArrayList<>();
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/v2/local/search/category.json", exchange -> {
+            String query = exchange.getRequestURI().getQuery();
+            requestedQueries.add(query);
+            boolean firstFoodPage = query.contains("category_group_code=FD6") && !query.contains("page=2");
+
+            if (firstFoodPage) {
+                respond(exchange, "{\"meta\":{\"is_end\":false},\"documents\":[" + FOOD + "]}");
+            } else if (query.contains("category_group_code=FD6")) {
+                String additionalFood = FOOD.replace("food-1", "food-2");
+                respond(exchange, "{\"meta\":{\"is_end\":true},\"documents\":[" + FOOD + "," + additionalFood + "]}");
+            } else {
+                respond(exchange, "{\"meta\":{\"is_end\":true},\"documents\":[" + CAFE + "," + FOOD + "]}");
+            }
+        });
+        server.start();
+        KakaoLocalRestaurantClient client = configuredClient();
+
+        // when
+        List<RestaurantEntity> restaurants = client.searchNearby(35.1796, 129.0756, 200, 20);
+
+        // then
+        assertThat(requestedQueries).hasSize(3);
+        assertThat(requestedQueries).allSatisfy(query -> assertThat(query).contains("size=15", "sort=distance"));
+        assertThat(requestedQueries.get(0)).contains("category_group_code=FD6").doesNotContain("page=2");
+        assertThat(requestedQueries.get(1)).contains("category_group_code=FD6", "page=2");
+        assertThat(requestedQueries.get(2)).contains("category_group_code=CE7").doesNotContain("page=2");
+        assertThat(restaurants).extracting(RestaurantEntity::getProviderPlaceId)
+                .containsExactly("food-1", "food-2", "cafe-1");
+    }
+
+    @Test
+    @DisplayName("15개 주변 조회는 다음 페이지가 있어도 기존 한 페이지 조회를 유지한다")
+    void searchNearbyKeepsSinglePageForOrdinaryLimit() throws IOException {
+        // given
+        List<String> requestedQueries = new CopyOnWriteArrayList<>();
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/v2/local/search/category.json", exchange -> {
+            requestedQueries.add(exchange.getRequestURI().getQuery());
+            respond(exchange, "{\"meta\":{\"is_end\":false},\"documents\":[" + FOOD + "]}");
+        });
+        server.start();
+        KakaoLocalRestaurantClient client = configuredClient();
+
+        // when
+        List<RestaurantEntity> restaurants = client.searchNearby(35.1796, 129.0756, 200, 15);
+
+        // then
+        assertThat(requestedQueries).hasSize(2);
+        assertThat(requestedQueries).allSatisfy(query -> assertThat(query).contains("size=15").doesNotContain("page=2"));
+        assertThat(restaurants).extracting(RestaurantEntity::getProviderPlaceId).containsExactly("food-1");
+    }
+
+    @Test
     @DisplayName("CE7의 상세 카테고리가 없더라도 카페 분류를 유지한다")
     void searchNearbyKeepsCafeCategoryWithoutDetailedCategory() throws IOException {
         // given

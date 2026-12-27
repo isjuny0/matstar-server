@@ -26,7 +26,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class RestaurantController {
 
-    private static final int MAX_LIMIT = 15;
+    private static final int MAX_NEARBY_LIMIT = 20;
+    private static final int MAX_SEARCH_LIMIT = 15;
     private static final int MAX_RADIUS_METERS = 200;
 
     private final RestaurantService restaurantService;
@@ -44,7 +45,7 @@ public class RestaurantController {
                         latitude,
                         longitude,
                         Math.min(radiusMeters, MAX_RADIUS_METERS),
-                        Math.min(limit, MAX_LIMIT)
+                        Math.min(limit, MAX_NEARBY_LIMIT)
                 )
         );
     }
@@ -58,7 +59,7 @@ public class RestaurantController {
     ) {
         return ResponseDto.ofSuccess(
                 SuccessMessage.OPERATION_SUCCESS,
-                restaurantService.search(query, latitude, longitude, Math.min(limit, MAX_LIMIT))
+                restaurantService.search(query, latitude, longitude, Math.min(limit, MAX_SEARCH_LIMIT))
         );
     }
 
