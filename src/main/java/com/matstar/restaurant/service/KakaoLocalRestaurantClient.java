@@ -30,6 +30,7 @@ public class KakaoLocalRestaurantClient {
     private static final String PROVIDER = "KAKAO";
     private static final String CAFE_CATEGORY_GROUP_CODE = "CE7";
     private static final List<String> SUPPORTED_CATEGORY_GROUP_CODES = List.of("FD6", CAFE_CATEGORY_GROUP_CODE);
+    private static final int MAX_PAGE_SIZE = 15;
     private static final String DEFAULT_BASE_URL = "https://dapi.kakao.com";
 
     private final ObjectMapper objectMapper;
@@ -43,13 +44,36 @@ public class KakaoLocalRestaurantClient {
     public List<RestaurantEntity> searchNearby(double latitude, double longitude, int radiusMeters, int limit) {
         validateConfiguration();
 
-        return fetchByCategoryGroup(categoryGroupCode ->
-                baseUrl + "/v2/local/search/category.json?category_group_code=" + categoryGroupCode
-                        + "&x=" + longitude
-                        + "&y=" + latitude
-                        + "&radius=" + radiusMeters
-                        + "&size=" + limit
-                        + "&sort=distance");
+        Map<String, RestaurantEntity> restaurantsByPlaceId = new LinkedHashMap<>();
+        int pageSize = Math.min(limit, MAX_PAGE_SIZE);
+        for (String categoryGroupCode : SUPPORTED_CATEGORY_GROUP_CODES) {
+            String uri = nearbySearchUri(latitude, longitude, radiusMeters, pageSize, categoryGroupCode);
+            RestaurantPage firstPage = fetchRestaurantPage(uri);
+            addRestaurants(restaurantsByPlaceId, firstPage.restaurants());
+
+            // The nearby endpoint allows up to 20. Kakao's page size stays
+            // <= 15; only this expanded path can request the second page.
+            if (limit > MAX_PAGE_SIZE && firstPage.hasNextPage()) {
+                RestaurantPage secondPage = fetchRestaurantPage(uri + "&page=2");
+                addRestaurants(restaurantsByPlaceId, secondPage.restaurants());
+            }
+        }
+        return List.copyOf(restaurantsByPlaceId.values());
+    }
+
+    private String nearbySearchUri(
+            double latitude,
+            double longitude,
+            int radiusMeters,
+            int pageSize,
+            String categoryGroupCode
+    ) {
+        return baseUrl + "/v2/local/search/category.json?category_group_code=" + categoryGroupCode
+                + "&x=" + longitude
+                + "&y=" + latitude
+                + "&radius=" + radiusMeters
+                + "&size=" + pageSize
+                + "&sort=distance";
     }
 
     public List<RestaurantEntity> searchByKeyword(String query, Double latitude, Double longitude, int limit) {
@@ -84,11 +108,18 @@ public class KakaoLocalRestaurantClient {
     private List<RestaurantEntity> fetchByCategoryGroup(Function<String, String> uriBuilder) {
         Map<String, RestaurantEntity> restaurantsByPlaceId = new LinkedHashMap<>();
         for (String categoryGroupCode : SUPPORTED_CATEGORY_GROUP_CODES) {
-            List<RestaurantEntity> restaurants = fetchRestaurants(uriBuilder.apply(categoryGroupCode));
-            restaurants.forEach(restaurant ->
-                    restaurantsByPlaceId.putIfAbsent(restaurant.getProviderPlaceId(), restaurant));
+            RestaurantPage page = fetchRestaurantPage(uriBuilder.apply(categoryGroupCode));
+            addRestaurants(restaurantsByPlaceId, page.restaurants());
         }
         return List.copyOf(restaurantsByPlaceId.values());
+    }
+
+    private void addRestaurants(
+            Map<String, RestaurantEntity> restaurantsByPlaceId,
+            List<RestaurantEntity> restaurants
+    ) {
+        restaurants.forEach(restaurant ->
+                restaurantsByPlaceId.putIfAbsent(restaurant.getProviderPlaceId(), restaurant));
     }
 
     private void validateConfiguration() {
@@ -97,7 +128,7 @@ public class KakaoLocalRestaurantClient {
         }
     }
 
-    private List<RestaurantEntity> fetchRestaurants(String uri) {
+    private RestaurantPage fetchRestaurantPage(String uri) {
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(uri))
                     .header("Authorization", "KakaoAK " + restApiKey)
@@ -110,7 +141,7 @@ public class KakaoLocalRestaurantClient {
             }
 
             KakaoLocalSearchResponse kakaoResponse = objectMapper.readValue(response.body(), KakaoLocalSearchResponse.class);
-            return kakaoResponse.documents().stream()
+            List<RestaurantEntity> restaurants = kakaoResponse.documents().stream()
                     .filter(document -> document.id() != null && !document.id().isBlank())
                     .filter(document -> document.x() != null && !document.x().isBlank())
                     .filter(document -> document.y() != null && !document.y().isBlank())
@@ -126,6 +157,9 @@ public class KakaoLocalRestaurantClient {
                             parseDouble(document.x())
                     ))
                     .toList();
+            boolean hasNextPage = kakaoResponse.meta() != null
+                    && Boolean.FALSE.equals(kakaoResponse.meta().isEnd());
+            return new RestaurantPage(restaurants, hasNextPage);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new ApiException(GlobalErrorCode.INTERNAL_SERVER_ERROR);
@@ -163,9 +197,22 @@ public class KakaoLocalRestaurantClient {
         return Double.parseDouble(value);
     }
 
+    private record RestaurantPage(
+            List<RestaurantEntity> restaurants,
+            boolean hasNextPage
+    ) {
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record KakaoLocalSearchResponse(
-            List<Document> documents
+            List<Document> documents,
+            Meta meta
+    ) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Meta(
+            @JsonProperty("is_end") Boolean isEnd
     ) {
     }
 

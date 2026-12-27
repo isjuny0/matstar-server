@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -217,10 +218,10 @@ class RestaurantControllerTest {
 
     @Test
     @WithMockUser
-    @DisplayName("주변 식당 조회는 반경과 limit를 카카오 상한으로 잘라 전달한다")
+    @DisplayName("주변 식당 조회는 반경 200m와 후보 20개의 상한을 적용한다")
     void nearbyCapsRadiusAndLimitToKakaoMaximum() throws Exception {
         // given
-        when(kakaoLocalRestaurantClient.searchNearby(37.5665, 126.9780, 200, 15))
+        when(kakaoLocalRestaurantClient.searchNearby(37.5665, 126.9780, 200, 20))
                 .thenReturn(List.of());
 
         // when
@@ -233,7 +234,62 @@ class RestaurantControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("SUCCESS"));
 
+        verify(kakaoLocalRestaurantClient).searchNearby(37.5665, 126.9780, 200, 20);
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("기존 200m·15개 요청과 사진 매칭 50m·20개 요청은 각 제한을 유지한다")
+    void nearbyKeepsRequestedLimit() throws Exception {
+        // given
+        when(kakaoLocalRestaurantClient.searchNearby(37.5665, 126.9780, 200, 15))
+                .thenReturn(List.of());
+        when(kakaoLocalRestaurantClient.searchNearby(37.5665, 126.9780, 50, 20))
+                .thenReturn(List.of());
+
+        // when & then
+        mockMvc.perform(get("/api/restaurants/nearby")
+                        .param("latitude", "37.5665")
+                        .param("longitude", "126.9780")
+                        .param("radiusMeters", "200")
+                        .param("limit", "15"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/restaurants/nearby")
+                        .param("latitude", "37.5665")
+                        .param("longitude", "126.9780")
+                        .param("radiusMeters", "50")
+                        .param("limit", "20"))
+                .andExpect(status().isOk());
+
         verify(kakaoLocalRestaurantClient).searchNearby(37.5665, 126.9780, 200, 15);
+        verify(kakaoLocalRestaurantClient).searchNearby(37.5665, 126.9780, 50, 20);
+    }
+
+    @Test
+    @WithMockUser
+    @DisplayName("확장된 두 그룹 후보에서 거리순 가장 가까운 20개만 반환한다")
+    void nearbyReturnsAtMostTwentySortedCandidates() throws Exception {
+        // given
+        List<RestaurantEntity> restaurants = IntStream.range(0, 25)
+                .mapToObj(index -> new RestaurantEntity(
+                        "KAKAO", "nearby-" + index, "후보 " + index, "한식", "서울",
+                        37.5665 + (24 - index) * 0.000025, 126.9780
+                ))
+                .toList();
+        when(kakaoLocalRestaurantClient.searchNearby(37.5665, 126.9780, 200, 20))
+                .thenReturn(restaurants);
+
+        // when
+        mockMvc.perform(get("/api/restaurants/nearby")
+                        .param("latitude", "37.5665")
+                        .param("longitude", "126.9780")
+                        .param("radiusMeters", "200")
+                        .param("limit", "20"))
+                // then
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(20))
+                .andExpect(jsonPath("$.content[0].providerPlaceId").value("nearby-24"))
+                .andExpect(jsonPath("$.content[19].providerPlaceId").value("nearby-5"));
     }
 
     @Test
