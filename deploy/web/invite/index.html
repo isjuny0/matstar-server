@@ -40,15 +40,20 @@
     h1 { margin: 0; font-size: 25px; line-height: 1.35; font-weight: 700; word-break: keep-all; }
     .description { margin: 12px 0 0; font-size: 16px; color: #55555a; line-height: 1.6; word-break: keep-all; }
     .actions { display: grid; gap: 12px; margin-top: 32px; }
-    .app-link, .store-link {
+    .store-link {
       min-height: 50px; display: flex; align-items: center; justify-content: center;
       padding: 12px 16px; border-radius: 10px; font-weight: 600; font-size: 16px;
       text-decoration: none; line-height: 1.4; word-break: keep-all;
     }
-    .app-link { background: #ff8a12; color: #fff; }
-    .store-link { color: #1c1c1e; border: 1px solid #d1d1d6; }
+    .store-link { background: #ff8a12; color: #fff; }
+    .app-link {
+      display: flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 8px; color: #55555a;
+      font-size: 14px; font-weight: 500; text-decoration: underline;
+      text-underline-offset: 3px;
+    }
     .help { color: #66666b; font-size: 13px; line-height: 1.55; margin: 0; word-break: keep-all; }
-    .browser-help { margin-top: 18px; }
+    .browser-help { margin-top: 4px; }
     a:focus-visible { outline: 3px solid #007aff; outline-offset: 3px; }
   </style>
 </head>
@@ -58,9 +63,9 @@
     <h1 data-title>맛스타 친구 초대</h1>
     <p class="description" data-description role="status">초대 링크를 확인하는 중이에요.</p>
     <div class="actions" data-actions hidden>
-      <a class="app-link" data-app>맛스타 앱 열기</a>
-      <a class="store-link" href="https://apps.apple.com/kr/app/id6806600012">App Store에서 설치하기</a>
-      <p class="help">설치한 뒤 이 초대 링크를 다시 열어 주세요.</p>
+      <a class="store-link" href="https://apps.apple.com/kr/app/id6806600012">App Store에서 설치</a>
+      <p class="help">설치 후 초대 링크를 다시 열어 주세요.</p>
+      <a class="app-link" data-app>이미 설치했어요 · 앱 열기</a>
     </div>
     <p class="help browser-help" data-browser-help hidden>앱이 열리지 않으면 이 링크를 Safari에서 열고 다시 시도해 주세요.</p>
     <noscript><p class="help">초대 링크를 열려면 JavaScript를 활성화해 주세요.</p></noscript>
