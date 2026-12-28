@@ -139,6 +139,55 @@ class FriendActivityControllerTest {
                 .andExpect(jsonPath("$.content.items[0].restaurant.id").value(visibleRestaurant.getId().intValue()));
     }
 
+    @Test
+    @DisplayName("특정 친구 평점만 페이지 조회하며 연결 전과 차단 후에는 거부한다")
+    void filterFriendRatingsRequiresConnection() throws Exception {
+        AuthSession viewer = loginAndGetSession("profile-viewer");
+        AuthSession friend = loginAndGetSession("profile-friend");
+        AuthSession another = loginAndGetSession("profile-other");
+        RestaurantEntity first = saveRestaurant("profile-first", "첫 평점");
+        RestaurantEntity second = saveRestaurant("profile-second", "두 번째 평점");
+        RestaurantEntity other = saveRestaurant("profile-other", "다른 친구 평점");
+        postRating(friend.accessToken(), "profile-key-1", first.getId(), "첫 번째");
+        postRating(friend.accessToken(), "profile-key-2", second.getId(), "두 번째");
+        postRating(another.accessToken(), "profile-key-3", other.getId(), "다른 친구");
+        connectFriends(viewer, another);
+
+        mockMvc.perform(get("/api/feed/friends")
+                        .header("Authorization", "Bearer " + viewer.accessToken())
+                        .param("friendProfileId", friend.profileId().toString()))
+                .andExpect(status().isForbidden());
+
+        connectFriends(viewer, friend);
+
+        String firstPage = mockMvc.perform(get("/api/feed/friends")
+                        .header("Authorization", "Bearer " + viewer.accessToken())
+                        .param("friendProfileId", friend.profileId().toString())
+                        .param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.items.length()").value(1))
+                .andExpect(jsonPath("$.content.items[0].actor.id").value(friend.profileId().intValue()))
+                .andExpect(jsonPath("$.content.items[0].restaurant.id").value(second.getId().intValue()))
+                .andExpect(jsonPath("$.content.hasNext").value(true))
+                .andReturn().getResponse().getContentAsString();
+
+        mockMvc.perform(get("/api/feed/friends")
+                        .header("Authorization", "Bearer " + viewer.accessToken())
+                        .param("friendProfileId", friend.profileId().toString())
+                        .param("cursor", objectMapper.readTree(firstPage).path("content").path("nextCursor").asText())
+                        .param("limit", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.items.length()").value(1))
+                .andExpect(jsonPath("$.content.items[0].restaurant.id").value(first.getId().intValue()))
+                .andExpect(jsonPath("$.content.hasNext").value(false));
+
+        blockRepository.save(new BlockEntity(friend.profileId(), viewer.profileId()));
+        mockMvc.perform(get("/api/feed/friends")
+                        .header("Authorization", "Bearer " + viewer.accessToken())
+                        .param("friendProfileId", friend.profileId().toString()))
+                .andExpect(status().isForbidden());
+    }
+
     private void connectFriends(AuthSession inviter, AuthSession accepter) throws Exception {
         String responseBody = mockMvc.perform(post("/api/invites")
                         .header("Authorization", "Bearer " + inviter.accessToken()))

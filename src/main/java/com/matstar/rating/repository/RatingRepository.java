@@ -117,11 +117,13 @@ public interface RatingRepository extends JpaRepository<RatingEntity, Long> {
                 where (block.blockerId = :profileId and block.blockedId = rating.profile.id)
                    or (block.blockerId = rating.profile.id and block.blockedId = :profileId)
               )
+              and (:friendProfileId is null or rating.profile.id = :friendProfileId)
               and (:cursor is null or rating.id < :cursor)
             order by rating.id desc
             """)
     List<RatingEntity> findVisibleFriendRatingsBeforeCursorOrderByIdDesc(
             @Param("profileId") Long profileId,
+            @Param("friendProfileId") Long friendProfileId,
             @Param("cursor") Long cursor,
             @Param("activeStatus") ProfileStatus activeStatus,
             Pageable pageable

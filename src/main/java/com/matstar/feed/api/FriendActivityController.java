@@ -28,12 +28,14 @@ public class FriendActivityController {
     public ResponseDto<FriendRatingFeedPageResponse> getFriendActivities(
             @AuthenticationPrincipal ProfilePrincipal profilePrincipal,
             @Positive @RequestParam(required = false) Long cursor,
+            @Positive @RequestParam(required = false) Long friendProfileId,
             @Positive @RequestParam(defaultValue = "30") int limit
     ) {
         return ResponseDto.ofSuccess(
                 SuccessMessage.OPERATION_SUCCESS,
                 friendRatingFeedQueryService.getFriendRatings(
                         profilePrincipal.profileId(),
+                        friendProfileId,
                         cursor,
                         Math.min(limit, MAX_LIMIT)
                 )

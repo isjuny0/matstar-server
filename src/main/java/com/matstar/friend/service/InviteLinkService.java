@@ -2,7 +2,9 @@ package com.matstar.friend.service;
 
 import com.matstar.auth.profile.entity.ProfileEntity;
 import com.matstar.auth.profile.repository.ProfileRepository;
+import com.matstar.friend.api.dto.FriendResponse;
 import com.matstar.friend.api.dto.InviteLinkResponse;
+import com.matstar.friend.api.dto.InviteProfileResponse;
 import com.matstar.friend.entity.FollowEntity;
 import com.matstar.friend.entity.InviteLinkEntity;
 import com.matstar.friend.repository.BlockRepository;
@@ -60,6 +62,27 @@ public class InviteLinkService {
         return activeInviteLink == null ? null : toResponse(activeInviteLink);
     }
 
+    @Transactional(readOnly = true)
+    public InviteProfileResponse previewInviteLink(Long accepterProfileId, String token) {
+        ProfileEntity accepter = loadProfile(accepterProfileId);
+        InviteLinkEntity inviteLink = inviteLinkRepository.findByToken(token)
+                .orElseThrow(() -> new ApiException(GlobalErrorCode.NOT_FOUND));
+
+        Long inviterId = validateAcceptableInvitation(accepter, inviteLink);
+        validateInvitationIsNotBlocked(inviterId, accepterProfileId);
+        ProfileEntity inviter = loadActiveInviter(inviterId);
+
+        boolean alreadyConnected = isAlreadyConnected(inviterId, accepterProfileId);
+        if (!alreadyConnected) {
+            validateInviteLinkStatus(inviteLink);
+        }
+
+        return new InviteProfileResponse(
+                new FriendResponse(inviter.getId(), inviter.getNickname(), inviter.getAvatarUrl()),
+                alreadyConnected
+        );
+    }
+
     @Transactional
     public boolean acceptInviteLink(Long accepterProfileId, String token) {
         ProfileEntity accepterProfile = loadProfile(accepterProfileId);
@@ -68,6 +91,7 @@ public class InviteLinkService {
 
         lockFriendPair(inviterProfileId, accepterProfile.getId());
         validateInvitationIsNotBlocked(inviterProfileId, accepterProfile.getId());
+        loadActiveInviter(inviterProfileId);
         if (isAlreadyConnected(inviterProfileId, accepterProfileId)) {
             return false;
         }
@@ -159,6 +183,14 @@ public class InviteLinkService {
         followRepository.save(new FollowEntity(inviterProfileId, accepterProfileId));
         followRepository.save(new FollowEntity(accepterProfileId, inviterProfileId));
         inviteLink.incrementUseCount();
+    }
+
+    private ProfileEntity loadActiveInviter(Long profileId) {
+        ProfileEntity inviter = loadProfile(profileId);
+        if (!inviter.isActive()) {
+            throw new ApiException(GlobalErrorCode.FORBIDDEN);
+        }
+        return inviter;
     }
 
     private ProfileEntity loadProfile(Long profileId) {
