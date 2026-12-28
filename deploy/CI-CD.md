@@ -13,7 +13,7 @@
 
 같은 브랜치에 새 push가 들어오면 이전 워크플로는 취소한다. 배포 직전에도 EC2의 `origin/main`이 배포 대상 SHA와 같은지 확인해, 이전 워크플로가 최신 배포를 덮어쓰지 않도록 한다.
 
-`deploy/web`과 Nginx 설정은 Docker 컨테이너와 별개로 제공한다. 개인정보 처리방침 페이지는 main 운영 배포 성공 시 갱신하며, 그 외 정적 웹 변경과 Nginx 설정은 [README.md](README.md)의 수동 배포 절차를 사용한다.
+`deploy/web`과 Nginx 설정은 Docker 컨테이너와 별개로 제공한다. 개인정보 처리방침, 초대 페이지 및 초대 아이콘은 main 운영 배포 성공 시 지정된 파일만 갱신하며, 그 외 정적 웹 변경과 Nginx 설정은 [README.md](README.md)의 수동 배포 절차를 사용한다.
 
 SSM 배포는 EC2에 인바운드 SSH 22번 포트를 열거나 PEM 키를 GitHub에 저장하지 않는다. 동시에 실행된 배포 명령은 EC2의 `/var/lock/matstar-deploy.lock`으로 직렬화한다.
 
