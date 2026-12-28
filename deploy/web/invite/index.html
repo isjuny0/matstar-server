@@ -3,131 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#ff7a1a">
-  <title>맛스타 초대</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="친구가 추천하는 맛집과 평점을 맛스타에서 함께 확인하세요.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="맛스타">
+  <meta property="og:title" content="맛스타 친구 초대">
+  <meta property="og:description" content="친구가 추천하는 맛집과 평점을 함께 확인하세요.">
+  <meta property="og:image" content="https://matstar.kr/assets/matstar-invite-icon.png">
+  <meta property="og:image:alt" content="맛스타 앱 아이콘">
+  <meta property="og:image:width" content="512">
+  <meta property="og:image:height" content="512">
+  <link rel="icon" href="/assets/matstar-invite-icon.png">
+  <title>맛스타 친구 초대</title>
   <style>
     :root {
-      color: #231f20;
-      background: #fff9f3;
-      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      color: #1c1c1e;
+      background: #fff;
+      -webkit-text-size-adjust: 100%;
     }
-
     * { box-sizing: border-box; }
-
+    [hidden] { display: none !important; }
     body {
       min-height: 100vh;
+      min-height: 100dvh;
       margin: 0;
-      display: grid;
-      place-items: center;
       padding: 24px;
-      background:
-        radial-gradient(circle at 15% 15%, rgba(255, 197, 123, .4), transparent 28rem),
-        radial-gradient(circle at 90% 85%, rgba(255, 123, 33, .22), transparent 32rem),
-        #fff9f3;
-    }
-
-    main {
-      width: min(100%, 440px);
-      padding: 42px 32px 34px;
-      border: 1px solid rgba(48, 36, 28, .08);
-      border-radius: 30px;
-      background: rgba(255, 255, 255, .82);
-      box-shadow: 0 24px 70px rgba(106, 68, 34, .14);
-      text-align: center;
-    }
-
-    .mark {
-      width: 68px;
-      height: 68px;
       display: grid;
       place-items: center;
-      margin: 0 auto 22px;
-      border-radius: 22px;
-      background: linear-gradient(135deg, #ff9b32, #ff5d22);
-      color: white;
-      font-size: 35px;
-      box-shadow: 0 10px 22px rgba(255, 100, 35, .26);
     }
-
-    h1 {
-      margin: 0;
-      font-size: 28px;
-      letter-spacing: -.06em;
+    main { width: min(100%, 344px); text-align: center; }
+    .mark { display: block; width: 80px; height: 80px; margin: 0 auto 22px; border-radius: 18px; }
+    h1 { margin: 0; font-size: 25px; line-height: 1.35; font-weight: 700; word-break: keep-all; }
+    .description { margin: 12px 0 0; font-size: 16px; color: #55555a; line-height: 1.6; word-break: keep-all; }
+    .actions { display: grid; gap: 12px; margin-top: 32px; }
+    .app-link, .store-link {
+      min-height: 50px; display: flex; align-items: center; justify-content: center;
+      padding: 12px 16px; border-radius: 10px; font-weight: 600; font-size: 16px;
+      text-decoration: none; line-height: 1.4; word-break: keep-all;
     }
-
-    p {
-      margin: 15px 0 0;
-      color: #736b65;
-      font-size: 16px;
-      line-height: 1.6;
-      word-break: keep-all;
-    }
-
-    .notice {
-      margin: 28px 0 18px;
-      padding: 18px;
-      border-radius: 18px;
-      background: #fff4e8;
-      color: #5f4835;
-      font-size: 14px;
-      line-height: 1.55;
-    }
-
-    .app-link,
-    .store-link {
-      display: block;
-      padding: 16px 20px;
-      border-radius: 16px;
-      font-weight: 700;
-      text-decoration: none;
-    }
-
-    .app-link {
-      margin-bottom: 12px;
-      background: #ff6f23;
-      color: white;
-    }
-
-    .app-link[hidden] { display: none; }
-
-    .store-link {
-      background: #fff4e8;
-      color: #5f4835;
-    }
-
-    small {
-      display: block;
-      margin-top: 18px;
-      color: #9b928b;
-      font-size: 12px;
-    }
-
-    small[hidden] { display: none; }
+    .app-link { background: #b94a00; color: white; }
+    .store-link { color: #1c1c1e; border: 1px solid #d1d1d6; }
+    .help { color: #66666b; font-size: 13px; line-height: 1.55; margin: 0; word-break: keep-all; }
+    .browser-help { margin-top: 18px; }
+    a:focus-visible { outline: 3px solid #007aff; outline-offset: 3px; }
   </style>
 </head>
 <body>
   <main>
-    <div class="mark" aria-hidden="true">★</div>
-    <h1>맛스타에 초대받았어요</h1>
-    <p>친구와 함께 맛집 평점을 기록하고<br>서로의 추천을 지도에서 확인해 보세요.</p>
-    <div class="notice" data-invite-notice>초대 링크를 확인하고 있어요.</div>
-    <a class="app-link" data-open-app hidden>맛스타 앱에서 초대 수락하기</a>
-    <a class="store-link" href="https://apps.apple.com/kr/app/id6806600012">App Store에서 맛스타 받기</a>
-    <small data-open-help hidden>앱이 열리지 않으면 링크를 복사해 Safari에서 연 뒤 다시 눌러주세요.</small>
+    <img class="mark" src="/assets/matstar-invite-icon.png" alt="" width="80" height="80">
+    <h1 data-title>맛스타 친구 초대</h1>
+    <p class="description" data-description role="status">초대 링크를 확인하는 중이에요.</p>
+    <div class="actions" data-actions hidden>
+      <a class="app-link" data-app>맛스타 앱 열기</a>
+      <a class="store-link" href="https://apps.apple.com/kr/app/id6806600012">App Store에서 설치하기</a>
+      <p class="help">설치한 뒤 이 초대 링크를 다시 열어 주세요.</p>
+    </div>
+    <p class="help browser-help" data-browser-help hidden>앱이 열리지 않으면 이 링크를 Safari에서 열고 다시 시도해 주세요.</p>
+    <noscript><p class="help">초대 링크를 열려면 JavaScript를 활성화해 주세요.</p></noscript>
   </main>
   <script>
-    const inviteToken = location.pathname.match(/^\/invite\/([A-Za-z0-9_-]+)\/?$/)?.[1];
-    const appLink = document.querySelector("[data-open-app]");
-    const inviteNotice = document.querySelector("[data-invite-notice]");
-    const openHelp = document.querySelector("[data-open-help]");
-
-    if (inviteToken) {
-      appLink.href = `matstar://invite/${inviteToken}`;
-      appLink.hidden = false;
-      openHelp.hidden = false;
-      inviteNotice.textContent = "맛스타 앱이 설치되어 있다면 아래 버튼을 눌러 초대를 수락해 주세요.";
+    const token = location.pathname.match(/^\/invite\/([A-Za-z0-9_-]+)\/?$/)?.[1];
+    const title = document.querySelector("[data-title]");
+    const description = document.querySelector("[data-description]");
+    if (token) {
+      title.textContent = "맛스타에 초대받았어요";
+      description.textContent = "친구가 추천하는 맛집과 평점을 함께 확인해 보세요.";
+      document.querySelector("[data-app]").href = `matstar://invite/${token}`;
+      document.querySelector("[data-actions]").hidden = false;
+      document.querySelector("[data-browser-help]").hidden = false;
     } else {
-      inviteNotice.textContent = "초대 링크가 올바르지 않아요. 친구에게 새 링크를 요청해 주세요.";
+      title.textContent = "초대 링크를 확인해 주세요";
+      description.textContent = "올바르지 않은 초대 링크예요. 친구에게 새 링크를 요청해 주세요.";
     }
   </script>
 </body>
