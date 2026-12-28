@@ -6,6 +6,7 @@ import com.matstar.auth.login.dto.SocialLoginRequest;
 import com.matstar.auth.login.domain.AuthProvider;
 import com.matstar.auth.identity.repository.AuthIdentityRepository;
 import com.matstar.auth.profile.repository.ProfileRepository;
+import com.matstar.friend.entity.BlockEntity;
 import com.matstar.friend.repository.BlockRepository;
 import com.matstar.friend.repository.FollowRepository;
 import com.matstar.friend.repository.InviteLinkRepository;
@@ -542,6 +543,84 @@ class InviteControllerTest {
                         .header("Authorization", "Bearer " + accepter.accessToken()))
                 .andExpect(status().isGone())
                 .andExpect(jsonPath("$.code").value(GlobalErrorCode.INVITE_LINK_REVOKED.getErrorCode()));
+    }
+
+    @Test
+    @DisplayName("초대 프로필 미리보기는 인증이 필요하고 친구 추가 전 사용 횟수나 관계를 변경하지 않는다")
+    void previewDoesNotAcceptInvite() throws Exception {
+        AuthSession inviter = loginAndGetSession("invite-preview-inviter");
+        AuthSession recipient = loginAndGetSession("invite-preview-recipient");
+        String token = createInviteToken(inviter.accessToken());
+
+        mockMvc.perform(get("/api/invites/{token}/preview", token))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/invites/{token}/preview", token)
+                        .header("Authorization", "Bearer " + recipient.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.profile.id").value(inviter.profileId().intValue()))
+                .andExpect(jsonPath("$.content.profile.nickname").exists())
+                .andExpect(jsonPath("$.content.alreadyConnected").value(false));
+        assertThat(followRepository.count()).isZero();
+        assertThat(inviteLinkRepository.findByToken(token).orElseThrow().getUseCount()).isZero();
+
+        mockMvc.perform(post("/api/invites/{token}/accept", token)
+                        .header("Authorization", "Bearer " + recipient.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.newlyConnected").value(true));
+
+        mockMvc.perform(get("/api/invites/{token}/preview", token)
+                        .header("Authorization", "Bearer " + recipient.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.alreadyConnected").value(true));
+        assertThat(followRepository.count()).isEqualTo(2);
+        assertThat(inviteLinkRepository.findByToken(token).orElseThrow().getUseCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("자기 초대, 만료 링크와 차단된 초대 프로필을 조회할 수 없다")
+    void previewValidatesEligibility() throws Exception {
+        AuthSession inviter = loginAndGetSession("invite-preview-validation-inviter");
+        AuthSession recipient = loginAndGetSession("invite-preview-validation-recipient");
+        String token = createInviteToken(inviter.accessToken());
+
+        mockMvc.perform(get("/api/invites/{token}/preview", token)
+                        .header("Authorization", "Bearer " + inviter.accessToken()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("OWN_INVITE_LINK"));
+
+        jdbcTemplate.update("update invite_links set expires_at = ? where token = ?",
+                Timestamp.from(Instant.now().minusSeconds(60)), token);
+        mockMvc.perform(get("/api/invites/{token}/preview", token)
+                        .header("Authorization", "Bearer " + recipient.accessToken()))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("INVITE_LINK_EXPIRED"));
+
+        blockRepository.save(new BlockEntity(inviter.profileId(), recipient.profileId()));
+        mockMvc.perform(get("/api/invites/{token}/preview", token)
+                        .header("Authorization", "Bearer " + recipient.accessToken()))
+                .andExpect(status().isForbidden());
+        assertThat(followRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("정지된 초대자는 미리보기와 수락 모두 거부한다")
+    void previewAndAcceptRejectSuspendedInviter() throws Exception {
+        AuthSession inviter = loginAndGetSession("invite-preview-suspended-inviter");
+        AuthSession recipient = loginAndGetSession("invite-preview-suspended-recipient");
+        String token = createInviteToken(inviter.accessToken());
+        var profile = profileRepository.findById(inviter.profileId()).orElseThrow();
+        profile.suspend();
+        profileRepository.save(profile);
+
+        mockMvc.perform(get("/api/invites/{token}/preview", token)
+                        .header("Authorization", "Bearer " + recipient.accessToken()))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/invites/{token}/accept", token)
+                        .header("Authorization", "Bearer " + recipient.accessToken()))
+                .andExpect(status().isForbidden());
+        assertThat(followRepository.count()).isZero();
     }
 
     private String createInviteToken(String accessToken) throws Exception {

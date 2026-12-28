@@ -3,6 +3,7 @@ package com.matstar.friend.api;
 import com.matstar.auth.profile.principal.ProfilePrincipal;
 import com.matstar.friend.api.dto.InviteAcceptanceResponse;
 import com.matstar.friend.api.dto.InviteLinkResponse;
+import com.matstar.friend.api.dto.InviteProfileResponse;
 import com.matstar.friend.service.InviteLinkService;
 import com.matstar.global.dto.ResponseDto;
 import com.matstar.global.dto.SuccessMessage;
@@ -42,6 +43,17 @@ public class InviteController {
         return ResponseDto.ofSuccess(
                 SuccessMessage.OPERATION_SUCCESS,
                 inviteLinkService.getCurrentInviteLink(profilePrincipal.profileId())
+        );
+    }
+
+    @GetMapping("/{token}/preview")
+    public ResponseDto<InviteProfileResponse> previewInviteLink(
+            @AuthenticationPrincipal ProfilePrincipal profilePrincipal,
+            @NotBlank @PathVariable String token
+    ) {
+        return ResponseDto.ofSuccess(
+                SuccessMessage.OPERATION_SUCCESS,
+                inviteLinkService.previewInviteLink(profilePrincipal.profileId(), token)
         );
     }
 

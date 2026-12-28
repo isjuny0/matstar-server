@@ -7,6 +7,8 @@ import com.matstar.feed.api.dto.FriendRatingFeedPageResponse;
 import com.matstar.feed.api.dto.FriendRatingFeedProfileResponse;
 import com.matstar.feed.api.dto.FriendRatingFeedResponse;
 import com.matstar.feed.api.dto.FriendRatingFeedRestaurantResponse;
+import com.matstar.friend.repository.BlockRepository;
+import com.matstar.friend.repository.FollowRepository;
 import com.matstar.global.exception.ApiException;
 import com.matstar.global.exception.GlobalErrorCode;
 import com.matstar.rating.entity.RatingEntity;
@@ -25,13 +27,19 @@ public class FriendRatingFeedQueryService {
 
     private final ProfileRepository profileRepository;
     private final RatingRepository ratingRepository;
+    private final FollowRepository followRepository;
+    private final BlockRepository blockRepository;
 
     @Transactional(readOnly = true)
-    public FriendRatingFeedPageResponse getFriendRatings(Long profileId, Long cursor, int limit) {
+    public FriendRatingFeedPageResponse getFriendRatings(Long profileId, Long friendProfileId, Long cursor, int limit) {
         loadProfile(profileId);
+        if (friendProfileId != null) {
+            validateFriendAccess(profileId, friendProfileId);
+        }
 
         List<RatingEntity> rows = ratingRepository.findVisibleFriendRatingsBeforeCursorOrderByIdDesc(
                 profileId,
+                friendProfileId,
                 cursor,
                 ProfileStatus.ACTIVE,
                 PageRequest.of(0, limit + 1)
@@ -69,6 +77,14 @@ public class FriendRatingFeedQueryService {
                 restaurant.getLatitude(),
                 restaurant.getLongitude()
         );
+    }
+
+    private void validateFriendAccess(Long profileId, Long friendProfileId) {
+        if (!followRepository.existsByUserIdAndFriendUserId(profileId, friendProfileId)
+                || blockRepository.existsBetween(profileId, friendProfileId)
+                || profileRepository.findById(friendProfileId).filter(ProfileEntity::isActive).isEmpty()) {
+            throw new ApiException(GlobalErrorCode.FORBIDDEN);
+        }
     }
 
     private void loadProfile(Long profileId) {

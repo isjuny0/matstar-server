@@ -16,17 +16,23 @@ fi
 APP_IMAGE="$APP_IMAGE" docker compose -f docker-compose.prod.yml pull app
 APP_IMAGE="$APP_IMAGE" docker compose -f docker-compose.prod.yml up -d --no-build --remove-orphans
 
+publish_static_file() {
+    local source="$DEPLOY_PATH/deploy/web/$1"
+    local target="/var/www/matstar/$1"
+    if ! cmp -s "$source" "$target"; then
+        install -d -m 755 "$(dirname "$target")"
+        install -m 644 "$source" "${target}.new"
+        mv -f "${target}.new" "$target"
+    fi
+}
+
 for attempt in $(seq 1 18); do
     if curl -fsS http://127.0.0.1:8080/api/health >/dev/null; then
-        # Publish the reviewed privacy page alongside a successful main deployment.
-        # Keep the existing Nginx config and other static files untouched.
-        PRIVACY_SOURCE="$DEPLOY_PATH/deploy/web/privacy/index.html"
-        PRIVACY_TARGET="/var/www/matstar/privacy/index.html"
-        if ! cmp -s "$PRIVACY_SOURCE" "$PRIVACY_TARGET"; then
-            install -d -m 755 "$(dirname "$PRIVACY_TARGET")"
-            install -m 644 "$PRIVACY_SOURCE" "${PRIVACY_TARGET}.new"
-            mv -f "${PRIVACY_TARGET}.new" "$PRIVACY_TARGET"
-        fi
+        # Publish only reviewed static files after the healthy application deployment.
+        # Install the invite icon before the page referencing it; keep Nginx and other files unchanged.
+        publish_static_file privacy/index.html
+        publish_static_file assets/matstar-invite-icon.png
+        publish_static_file invite/index.html
         KEEP_SHA_IMAGES=3
         APP_IMAGE_REPOSITORY="${APP_IMAGE%:*}"
         mapfile -t SHA_IMAGES < <(
