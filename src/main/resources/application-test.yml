@@ -19,6 +19,9 @@ report:
     to: dev@example.com
 
 matstar:
+  rating:
+    map:
+      force-custom-plan: false
   admin:
     bootstrap-email: admin@example.com
     bootstrap-password: test-admin-password

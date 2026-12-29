@@ -10,7 +10,9 @@ import com.matstar.rating.api.dto.MapRatingPinResponse;
 import com.matstar.rating.repository.MapRatingPinView;
 import com.matstar.rating.repository.RatingRepository;
 import com.matstar.restaurant.support.RestaurantCategoryNormalizer;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,10 @@ public class MapRatingQueryService {
     private final ProfileRepository profileRepository;
     private final RatingRepository ratingRepository;
     private final RatingResponseMapper ratingResponseMapper;
+    private final EntityManager entityManager;
+
+    @Value("${matstar.rating.map.force-custom-plan}")
+    private boolean forceCustomPlan;
 
     @Transactional(readOnly = true)
     public MapRatingPageResponse getMapRatings(
@@ -39,6 +45,11 @@ public class MapRatingQueryService {
 
         MapRatingBounds bounds = parseBounds(bbox);
         validateLimit(limit);
+
+        if (forceCustomPlan) {
+            // 지도 범위마다 선택도가 크게 달라 실제 바인딩 값으로 실행 계획을 수립한다.
+            entityManager.createNativeQuery("SET LOCAL plan_cache_mode = force_custom_plan").executeUpdate();
+        }
 
         List<MapRatingPinView> rows = ratingRepository.findVisibleRatingPinsByViewport(
                 profileId,
