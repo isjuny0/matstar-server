@@ -119,6 +119,158 @@ class RatingControllerTest {
     }
 
     @Test
+    @DisplayName("평점 등록용 식당 식별은 본인 평점만 반환하며 기존 식당과 동일한 ID를 사용한다")
+    void resolveRestaurantForRatingReturnsOnlyOwnRating() throws Exception {
+        AuthSession owner = loginAndGetSession("rating-resolve-owner");
+        AuthSession friend = loginAndGetSession("rating-resolve-friend");
+        followRepository.save(new FollowEntity(owner.profileId(), friend.profileId()));
+        followRepository.save(new FollowEntity(friend.profileId(), owner.profileId()));
+        String body = """
+                {"provider":"KAKAO","providerPlaceId":"resolve-own-1","name":"테스트 식당",
+                 "category":"한식","address":"서울","latitude":37.5665,"longitude":126.9780}
+                """;
+
+        String initial = mockMvc.perform(post("/api/ratings/restaurants/resolve")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.restaurant.name").value("테스트 식당"))
+                .andExpect(jsonPath("$.content.myRating").value(nullValue()))
+                .andExpect(jsonPath("$.content.friendRatings").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        long id = objectMapper.readTree(initial).path("content").path("restaurant").path("id").asLong();
+
+        postRating(friend.accessToken(), "rating-resolve-friend-key",
+                """
+                {"restaurantId": %d, "score": 3.0}
+                """.formatted(id));
+        mockMvc.perform(post("/api/ratings/restaurants/resolve")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.restaurant.id").value(id))
+                .andExpect(jsonPath("$.content.myRating").value(nullValue()))
+                .andExpect(jsonPath("$.content.friendRatings").doesNotExist());
+
+        postRating(owner.accessToken(), "rating-resolve-owner-key",
+                """
+                {"restaurantId": %d, "score": 4.5, "review": "test"}
+                """.formatted(id));
+        String resolved = mockMvc.perform(post("/api/ratings/restaurants/resolve")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.restaurant.id").value(id))
+                .andExpect(jsonPath("$.content.myRating.profileId").value(owner.profileId()))
+                .andExpect(jsonPath("$.content.myRating.score").value(4.5))
+                .andExpect(jsonPath("$.content.friendRatings").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+
+        String existingRestaurant = mockMvc.perform(post("/api/restaurants/resolve")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.id").value(id))
+                .andReturn().getResponse().getContentAsString();
+        String existingRating = mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}/me", id)
+                        .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode content = objectMapper.readTree(resolved).path("content");
+        assertThat(content.path("restaurant")).isEqualTo(objectMapper.readTree(existingRestaurant).path("content"));
+        assertThat(content.path("myRating")).isEqualTo(objectMapper.readTree(existingRating).path("content").path("myRating"));
+        assertThat(restaurantRepository.count()).isEqualTo(1);
+        assertThat(ratingRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("평점 등록용 식당 식별은 인증 및 요청 형식을 검증한다")
+    void resolveRestaurantForRatingRejectsInvalidRequests() throws Exception {
+        mockMvc.perform(post("/api/ratings/restaurants/resolve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/ratings/restaurants/resolve")
+                        .header("Authorization", "Bearer " + loginAndGetAccessToken("rating-resolve-invalid"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+        assertThat(restaurantRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("검색 및 최근 식당 평점 배치는 본인 점수만 조회하고 식당을 생성하지 않는다")
+    void myRatingBadgesOnlyReturnRequestedOwnScores() throws Exception {
+        AuthSession owner = loginAndGetSession("rating-badge-owner");
+        AuthSession friend = loginAndGetSession("rating-badge-friend");
+        RestaurantEntity first = restaurantRepository.save(new RestaurantEntity(
+                "KAKAO", "badge-1", "식당1", "한식", "서울", 37.5, 126.9));
+        RestaurantEntity second = restaurantRepository.save(new RestaurantEntity(
+                "KAKAO", "badge-2", "식당2", "한식", "서울", 37.5, 126.9));
+        RestaurantEntity third = restaurantRepository.save(new RestaurantEntity(
+                "OTHER", "badge-1", "식당3", "한식", "서울", 37.5, 126.9));
+        postRating(owner.accessToken(), "badge-owner-1", """
+                {"restaurantId":%d,"score":4.5}
+                """.formatted(first.getId()));
+        postRating(owner.accessToken(), "badge-owner-3", """
+                {"restaurantId":%d,"score":3.0}
+                """.formatted(third.getId()));
+        postRating(friend.accessToken(), "badge-friend-2", """
+                {"restaurantId":%d,"score":5.0}
+                """.formatted(second.getId()));
+
+        String request = """
+                {"places":[{"provider":"KAKAO","providerPlaceId":"badge-1"},
+                           {"provider":"KAKAO","providerPlaceId":"badge-2"},
+                           {"provider":"KAKAO","providerPlaceId":"unknown"}],
+                 "restaurantIds":[%d,%d]}
+                """.formatted(first.getId(), second.getId());
+        mockMvc.perform(post("/api/ratings/restaurants/my-rating-badges")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].restaurantId").value(first.getId()))
+                .andExpect(jsonPath("$.content[0].provider").value("KAKAO"))
+                .andExpect(jsonPath("$.content[0].providerPlaceId").value("badge-1"))
+                .andExpect(jsonPath("$.content[0].score").value(4.5))
+                .andExpect(jsonPath("$.content[0].review").doesNotExist())
+                .andExpect(jsonPath("$.content[0].friendRatings").doesNotExist());
+        mockMvc.perform(post("/api/ratings/restaurants/my-rating-badges")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"places\":[],\"restaurantIds\":[" + second.getId() + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0));
+        assertThat(restaurantRepository.count()).isEqualTo(3);
+        assertThat(ratingRepository.count()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("검색 평점 배치의 인증, 필수 배열, 요청 수 및 ID를 검증한다")
+    void myRatingBadgesValidateRequest() throws Exception {
+        String token = loginAndGetAccessToken("rating-badges-validation");
+        mockMvc.perform(post("/api/ratings/restaurants/my-rating-badges")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+        for (String body : java.util.List.of("{}", "{\"places\":[null],\"restaurantIds\":[]}",
+                "{\"places\":[],\"restaurantIds\":[0]}",
+                "{\"places\":[{\"provider\":\"KAKAO\",\"providerPlaceId\":\" \"}],\"restaurantIds\":[]}",
+                "{\"places\":[],\"restaurantIds\":[" +
+                        java.util.stream.IntStream.rangeClosed(1,21).mapToObj(Integer::toString)
+                                .collect(java.util.stream.Collectors.joining(",")) + "]}")) {
+            mockMvc.perform(post("/api/ratings/restaurants/my-rating-badges")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     @DisplayName("같은 멱등 키는 한 번만 저장된다")
     void createRatingStoresOnceForSameIdempotencyKey() throws Exception {
         // given
@@ -931,6 +1083,22 @@ class RatingControllerTest {
                 .andExpect(jsonPath("$.content.friendRatings.length()").value(1))
                 .andExpect(jsonPath("$.content.friendRatings[0].profileId").value(friend.profileId().intValue()))
                 .andExpect(jsonPath("$.content.friendRatings[0].nickname").value(friend.nickname()));
+
+        mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}/me", restaurant.getId())
+                        .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.restaurantId").value(restaurant.getId().intValue()))
+                .andExpect(jsonPath("$.content.myRating.profileId").value(owner.profileId().intValue()))
+                .andExpect(jsonPath("$.content.myRating.nickname").value(owner.nickname()))
+                .andExpect(jsonPath("$.content.myRating.score").value(4.0))
+                .andExpect(jsonPath("$.content.friendRatings").doesNotExist())
+                .andExpect(jsonPath("$.content.restaurantName").doesNotExist());
+
+        mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}/me", restaurant.getId())
+                        .header("Authorization", "Bearer " + stranger.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.myRating.profileId").value(stranger.profileId().intValue()))
+                .andExpect(jsonPath("$.content.myRating.score").value(3.0));
     }
 
     @Test
@@ -973,6 +1141,67 @@ class RatingControllerTest {
                 .andExpect(jsonPath("$.content.friendRatings.length()").value(1))
                 .andExpect(jsonPath("$.content.friendRatings[0].profileId").value(friend.profileId().intValue()))
                 .andExpect(jsonPath("$.content.friendRatings[0].nickname").value(friend.nickname()));
+
+        mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}/me", restaurant.getId())
+                        .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.restaurantId").value(restaurant.getId().intValue()))
+                .andExpect(jsonPath("$.content.myRating").value(nullValue()))
+                .andExpect(jsonPath("$.content.friendRatings").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("식당별 내 평점은 인증과 식당 ID를 검증한다")
+    void getMyRestaurantRatingRejectsInvalidRequests() throws Exception {
+        String accessToken = loginAndGetAccessToken("rating-my-restaurant-invalid");
+
+        mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}/me", 999999L))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}/me", 0)
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}/me", 999999L)
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("식당별 내 평점은 등록, 수정, 삭제 결과를 즉시 조회한다")
+    void getMyRestaurantRatingReflectsWrites() throws Exception {
+        RestaurantEntity restaurant = restaurantRepository.save(new RestaurantEntity(
+                "KAKAO", "rating-my-restaurant", "내 평점 식당", "한식", "서울", 37.5665, 126.9780
+        ));
+        String token = loginAndGetAccessToken("rating-my-restaurant-writes");
+        JsonNode created = postRating(token, "restaurant-my-rating-key", """
+                {"restaurantId": %d, "score": 4.0}
+                """.formatted(restaurant.getId()));
+        long ratingId = created.path("content").path("id").asLong();
+
+        mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}/me", restaurant.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.myRating.id").value(ratingId))
+                .andExpect(jsonPath("$.content.myRating.score").value(4.0));
+        mockMvc.perform(patch("/api/ratings/{ratingId}", ratingId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"score": 4.5, "review": "수정"}
+                                """))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}/me", restaurant.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.myRating.id").value(ratingId))
+                .andExpect(jsonPath("$.content.myRating.score").value(4.5))
+                .andExpect(jsonPath("$.content.myRating.review").value("수정"));
+        mockMvc.perform(delete("/api/ratings/{ratingId}", ratingId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/ratings/restaurants/{restaurantId}/me", restaurant.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.myRating").value(nullValue()));
     }
 
     @Test

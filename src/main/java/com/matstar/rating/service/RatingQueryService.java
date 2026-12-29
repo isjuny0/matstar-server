@@ -8,6 +8,9 @@ import com.matstar.global.exception.GlobalErrorCode;
 import com.matstar.rating.api.dto.MyRatingPageResponse;
 import com.matstar.rating.api.dto.MyRatingResponse;
 import com.matstar.rating.api.dto.RatingListResponse;
+import com.matstar.rating.api.dto.RestaurantMyRatingResponse;
+import com.matstar.rating.api.dto.RestaurantRatingBadgeRequest;
+import com.matstar.rating.api.dto.RestaurantRatingBadgeResponse;
 import com.matstar.rating.api.dto.RestaurantRatingsResponse;
 import com.matstar.rating.entity.RatingEntity;
 import com.matstar.rating.repository.MyRatingSummaryView;
@@ -23,6 +26,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -75,12 +81,44 @@ public class RatingQueryService {
     }
 
     @Transactional(readOnly = true)
+    public List<RestaurantRatingBadgeResponse> getMyRatingBadges(
+            Long profileId,
+            RestaurantRatingBadgeRequest request
+    ) {
+        if (request.places().size() + request.restaurantIds().size() > 20) {
+            throw new ApiException(GlobalErrorCode.BAD_REQUEST);
+        }
+        loadProfile(profileId);
+        Map<Long, RestaurantRatingBadgeResponse> badges = new LinkedHashMap<>();
+        if (!request.restaurantIds().isEmpty()) {
+            ratingRepository.findMyRatingBadgesByRestaurantIds(
+                    profileId, request.restaurantIds().stream().distinct().toList()
+            ).forEach(badge -> badges.put(badge.restaurantId(), badge));
+        }
+        Map<String, List<RestaurantRatingBadgeRequest.Place>> byProvider = request.places().stream()
+                .distinct()
+                .collect(Collectors.groupingBy(RestaurantRatingBadgeRequest.Place::provider));
+        byProvider.forEach((provider, places) -> ratingRepository.findMyRatingBadgesByPlaces(
+                profileId, provider, places.stream().map(RestaurantRatingBadgeRequest.Place::providerPlaceId).toList()
+        ).forEach(badge -> badges.put(badge.restaurantId(), badge)));
+        return List.copyOf(badges.values());
+    }
+
+    @Transactional(readOnly = true)
+    public RestaurantMyRatingResponse getMyRestaurantRating(Long profileId, Long restaurantId) {
+        loadProfile(profileId);
+        RestaurantEntity restaurant = loadRestaurant(restaurantId);
+        return new RestaurantMyRatingResponse(
+                restaurant.getId(),
+                findMyRestaurantRating(profileId, restaurantId)
+        );
+    }
+
+    @Transactional(readOnly = true)
     public RestaurantRatingsResponse getRestaurantRatings(Long profileId, Long restaurantId) {
         loadProfile(profileId);
         RestaurantEntity restaurant = loadRestaurant(restaurantId);
-        RatingListResponse myRating = ratingRepository.findMyByRestaurantIdAndProfileId(profileId, restaurantId)
-                .map(ratingResponseMapper::toRatingListResponse)
-                .orElse(null);
+        RatingListResponse myRating = findMyRestaurantRating(profileId, restaurantId);
         List<RatingListResponse> friendRatings = ratingRepository.findVisibleFriendRatingsByRestaurantIdOrderByVisitedAtDescIdDesc(
                         profileId,
                         restaurantId,
@@ -98,6 +136,12 @@ public class RatingQueryService {
                 myRating,
                 friendRatings
         );
+    }
+
+    private RatingListResponse findMyRestaurantRating(Long profileId, Long restaurantId) {
+        return ratingRepository.findMyByRestaurantIdAndProfileId(profileId, restaurantId)
+                .map(ratingResponseMapper::toRatingListResponse)
+                .orElse(null);
     }
 
     private ProfileEntity loadProfile(Long profileId) {
