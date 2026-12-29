@@ -17,7 +17,24 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_DB: matstar_map_plan_test
+          POSTGRES_USER: matstar
+          POSTGRES_PASSWORD: matstar
+        ports:
+          - 15439:5432
+        options: >-
+          --health-cmd "pg_isready -U matstar -d matstar_map_plan_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
     env:
+      MATSTAR_MAP_PLAN_TEST_URL: jdbc:postgresql://127.0.0.1:15439/matstar_map_plan_test
+      MATSTAR_MAP_PLAN_TEST_USERNAME: matstar
+      MATSTAR_MAP_PLAN_TEST_PASSWORD: matstar
       POSTGRES_DB: matstar
       POSTGRES_USER: matstar
       POSTGRES_PASSWORD: matstar

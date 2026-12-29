@@ -38,3 +38,11 @@ aws ssm start-session --target "$EC2_INSTANCE_ID" \
 `bash deploy/monitoring/compose.sh logs --tail=100 prometheus postgres-exporter grafana`로 장애 로그를 본다. 모니터링 설정을 바꿨다면 `bash deploy/monitoring/compose.sh up -d --force-recreate`로 적용한다. 중지할 때는 `bash deploy/monitoring/compose.sh down`을 사용한다. `down -v`는 저장된 시계열과 Grafana 사용자 데이터를 삭제하므로 초기화할 때만 쓴다. 앱 재배포 시 모니터링 Compose를 다시 시작할 필요는 없다. Grafana 관리자 비밀번호는 최초 실행 때 저장되므로 이후 `.env` 값만 바꿔서는 비밀번호가 변경되지 않는다.
 
 현재 구성은 앱·DB의 지표 수집과 시각화까지 담당한다. 알림 수신처와 장애 대응 기준은 아직 정하지 않았으므로 자동 알림은 설정하지 않았다. Prometheus는 같은 EC2에 있으므로 EC2 자체가 중단되면 대시보드도 접근할 수 없다. 서버 장애 감지는 별도 외부 관측 지점이 필요하다. Grafana는 단일 인스턴스의 SQLite 저장소를 사용하므로 다중 인스턴스나 고가용성이 필요해지면 별도 DB로 이전해야 한다.
+
+## 지도 평점 조회 실행 계획
+
+지도 평점 조회는 범위별 선택도 차이가 크기 때문에 PostgreSQL 트랜잭션 내부에서만 맞춤 실행 계획을 사용한다. DB 전역 설정과 다른 API는 변경하지 않는다.
+
+- 기본 활성화: `MATSTAR_MAP_FORCE_CUSTOM_PLAN=true`.
+- 필요 시 앱 환경 변수를 `MATSTAR_MAP_FORCE_CUSTOM_PLAN=false`로 설정하고 앱을 재시작하면 기존 자동 실행 계획 선택으로 복귀한다.
+- 지도 평점 조회의 p50·p95를 요청량과 함께 비교한다. 좁은 범위의 추가 계획 수립·설정 비용도 고려한다.
