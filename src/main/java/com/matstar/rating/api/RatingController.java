@@ -4,12 +4,14 @@ import com.matstar.auth.profile.principal.ProfilePrincipal;
 import com.matstar.global.dto.ResponseDto;
 import com.matstar.global.dto.SuccessMessage;
 import com.matstar.rating.api.dto.RatingCreateRequest;
+import com.matstar.rating.api.dto.RatingRestaurantResolveResponse;
 import com.matstar.rating.api.dto.MyRatingPageResponse;
 import com.matstar.rating.api.dto.RatingResponse;
 import com.matstar.rating.api.dto.RestaurantMyRatingResponse;
 import com.matstar.rating.api.dto.RestaurantRatingsResponse;
 import com.matstar.rating.api.dto.RatingUpdateRequest;
 import com.matstar.rating.service.RatingService;
+import com.matstar.restaurant.api.dto.RestaurantResolveRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
@@ -69,6 +71,17 @@ public class RatingController {
         return ResponseDto.ofSuccess(
                 SuccessMessage.OPERATION_SUCCESS,
                 ratingService.getMyRestaurantRating(profilePrincipal.profileId(), restaurantId)
+        );
+    }
+
+    @PostMapping("/restaurants/resolve")
+    public ResponseDto<RatingRestaurantResolveResponse> resolveRestaurantForRating(
+            @AuthenticationPrincipal ProfilePrincipal profilePrincipal,
+            @Valid @RequestBody RestaurantResolveRequest request
+    ) {
+        return ResponseDto.ofSuccess(
+                SuccessMessage.CREATE_SUCCESS,
+                ratingService.resolveRestaurantForRating(profilePrincipal.profileId(), request)
         );
     }
 

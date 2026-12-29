@@ -24,3 +24,14 @@
 ```
 
 등록된 경우 `myRating`은 기존 식당 상세 조회의 `myRating`과 동일한 RatingListResponse이다.
+
+
+## 평점 등록용 식당 식별
+
+`POST /api/ratings/restaurants/resolve` (인증 필요)
+
+- 요청 본문은 기존 `POST /api/restaurants/resolve`와 동일하다.
+- 식당을 식별·저장한 뒤 인증된 사용자 본인의 평점만 조회한다. 친구 평점은 조회하지 않는다.
+- 응답 `content`는 `restaurant` (기존 식당 식별 응답)과 `myRating` (기존 평점 응답 또는 명시적 `null`)으로 구성된다.
+- 식당 식별과 내 평점 조회 중 실패하면 성공 응답을 반환하지 않는다. 식당 저장은 기존과 동일하게 완료되어 있을 수 있으며 재식별 시 같은 식당 ID를 사용한다.
+- 기존 식당 식별 API 및 내 평점 조회 API는 유지한다. 후자는 이미 식별된 식당이나 저장 전·실패 후 재확인에 사용한다.
