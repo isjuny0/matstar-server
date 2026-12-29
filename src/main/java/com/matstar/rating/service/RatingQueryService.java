@@ -9,6 +9,8 @@ import com.matstar.rating.api.dto.MyRatingPageResponse;
 import com.matstar.rating.api.dto.MyRatingResponse;
 import com.matstar.rating.api.dto.RatingListResponse;
 import com.matstar.rating.api.dto.RestaurantMyRatingResponse;
+import com.matstar.rating.api.dto.RestaurantRatingBadgeRequest;
+import com.matstar.rating.api.dto.RestaurantRatingBadgeResponse;
 import com.matstar.rating.api.dto.RestaurantRatingsResponse;
 import com.matstar.rating.entity.RatingEntity;
 import com.matstar.rating.repository.MyRatingSummaryView;
@@ -24,6 +26,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -73,6 +78,30 @@ public class RatingQueryService {
                 cursor.ratingId(),
                 pageRequest
         );
+    }
+
+    @Transactional(readOnly = true)
+    public List<RestaurantRatingBadgeResponse> getMyRatingBadges(
+            Long profileId,
+            RestaurantRatingBadgeRequest request
+    ) {
+        if (request.places().size() + request.restaurantIds().size() > 20) {
+            throw new ApiException(GlobalErrorCode.BAD_REQUEST);
+        }
+        loadProfile(profileId);
+        Map<Long, RestaurantRatingBadgeResponse> badges = new LinkedHashMap<>();
+        if (!request.restaurantIds().isEmpty()) {
+            ratingRepository.findMyRatingBadgesByRestaurantIds(
+                    profileId, request.restaurantIds().stream().distinct().toList()
+            ).forEach(badge -> badges.put(badge.restaurantId(), badge));
+        }
+        Map<String, List<RestaurantRatingBadgeRequest.Place>> byProvider = request.places().stream()
+                .distinct()
+                .collect(Collectors.groupingBy(RestaurantRatingBadgeRequest.Place::provider));
+        byProvider.forEach((provider, places) -> ratingRepository.findMyRatingBadgesByPlaces(
+                profileId, provider, places.stream().map(RestaurantRatingBadgeRequest.Place::providerPlaceId).toList()
+        ).forEach(badge -> badges.put(badge.restaurantId(), badge)));
+        return List.copyOf(badges.values());
     }
 
     @Transactional(readOnly = true)

@@ -203,6 +203,74 @@ class RatingControllerTest {
     }
 
     @Test
+    @DisplayName("검색 및 최근 식당 평점 배치는 본인 점수만 조회하고 식당을 생성하지 않는다")
+    void myRatingBadgesOnlyReturnRequestedOwnScores() throws Exception {
+        AuthSession owner = loginAndGetSession("rating-badge-owner");
+        AuthSession friend = loginAndGetSession("rating-badge-friend");
+        RestaurantEntity first = restaurantRepository.save(new RestaurantEntity(
+                "KAKAO", "badge-1", "식당1", "한식", "서울", 37.5, 126.9));
+        RestaurantEntity second = restaurantRepository.save(new RestaurantEntity(
+                "KAKAO", "badge-2", "식당2", "한식", "서울", 37.5, 126.9));
+        RestaurantEntity third = restaurantRepository.save(new RestaurantEntity(
+                "OTHER", "badge-1", "식당3", "한식", "서울", 37.5, 126.9));
+        postRating(owner.accessToken(), "badge-owner-1", """
+                {"restaurantId":%d,"score":4.5}
+                """.formatted(first.getId()));
+        postRating(owner.accessToken(), "badge-owner-3", """
+                {"restaurantId":%d,"score":3.0}
+                """.formatted(third.getId()));
+        postRating(friend.accessToken(), "badge-friend-2", """
+                {"restaurantId":%d,"score":5.0}
+                """.formatted(second.getId()));
+
+        String request = """
+                {"places":[{"provider":"KAKAO","providerPlaceId":"badge-1"},
+                           {"provider":"KAKAO","providerPlaceId":"badge-2"},
+                           {"provider":"KAKAO","providerPlaceId":"unknown"}],
+                 "restaurantIds":[%d,%d]}
+                """.formatted(first.getId(), second.getId());
+        mockMvc.perform(post("/api/ratings/restaurants/my-rating-badges")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].restaurantId").value(first.getId()))
+                .andExpect(jsonPath("$.content[0].provider").value("KAKAO"))
+                .andExpect(jsonPath("$.content[0].providerPlaceId").value("badge-1"))
+                .andExpect(jsonPath("$.content[0].score").value(4.5))
+                .andExpect(jsonPath("$.content[0].review").doesNotExist())
+                .andExpect(jsonPath("$.content[0].friendRatings").doesNotExist());
+        mockMvc.perform(post("/api/ratings/restaurants/my-rating-badges")
+                        .header("Authorization", "Bearer " + owner.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"places\":[],\"restaurantIds\":[" + second.getId() + "]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(0));
+        assertThat(restaurantRepository.count()).isEqualTo(3);
+        assertThat(ratingRepository.count()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("검색 평점 배치의 인증, 필수 배열, 요청 수 및 ID를 검증한다")
+    void myRatingBadgesValidateRequest() throws Exception {
+        String token = loginAndGetAccessToken("rating-badges-validation");
+        mockMvc.perform(post("/api/ratings/restaurants/my-rating-badges")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+        for (String body : java.util.List.of("{}", "{\"places\":[null],\"restaurantIds\":[]}",
+                "{\"places\":[],\"restaurantIds\":[0]}",
+                "{\"places\":[{\"provider\":\"KAKAO\",\"providerPlaceId\":\" \"}],\"restaurantIds\":[]}",
+                "{\"places\":[],\"restaurantIds\":[" +
+                        java.util.stream.IntStream.rangeClosed(1,21).mapToObj(Integer::toString)
+                                .collect(java.util.stream.Collectors.joining(",")) + "]}")) {
+            mockMvc.perform(post("/api/ratings/restaurants/my-rating-badges")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     @DisplayName("같은 멱등 키는 한 번만 저장된다")
     void createRatingStoresOnceForSameIdempotencyKey() throws Exception {
         // given

@@ -8,6 +8,8 @@ import com.matstar.rating.api.dto.RatingRestaurantResolveResponse;
 import com.matstar.rating.api.dto.MyRatingPageResponse;
 import com.matstar.rating.api.dto.RatingResponse;
 import com.matstar.rating.api.dto.RestaurantMyRatingResponse;
+import com.matstar.rating.api.dto.RestaurantRatingBadgeRequest;
+import com.matstar.rating.api.dto.RestaurantRatingBadgeResponse;
 import com.matstar.rating.api.dto.RestaurantRatingsResponse;
 import com.matstar.rating.api.dto.RatingUpdateRequest;
 import com.matstar.rating.service.RatingService;
@@ -29,6 +31,8 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/ratings")
@@ -71,6 +75,17 @@ public class RatingController {
         return ResponseDto.ofSuccess(
                 SuccessMessage.OPERATION_SUCCESS,
                 ratingService.getMyRestaurantRating(profilePrincipal.profileId(), restaurantId)
+        );
+    }
+
+    @PostMapping("/restaurants/my-rating-badges")
+    public ResponseDto<List<RestaurantRatingBadgeResponse>> myRatingBadges(
+            @AuthenticationPrincipal ProfilePrincipal profilePrincipal,
+            @Valid @RequestBody RestaurantRatingBadgeRequest request
+    ) {
+        return ResponseDto.ofSuccess(
+                SuccessMessage.OPERATION_SUCCESS,
+                ratingService.getMyRatingBadges(profilePrincipal.profileId(), request)
         );
     }
 

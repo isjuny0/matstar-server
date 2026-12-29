@@ -7,12 +7,16 @@ import com.matstar.rating.api.dto.RatingRestaurantResolveResponse;
 import com.matstar.rating.api.dto.RatingResponse;
 import com.matstar.rating.api.dto.RatingUpdateRequest;
 import com.matstar.rating.api.dto.RestaurantMyRatingResponse;
+import com.matstar.rating.api.dto.RestaurantRatingBadgeRequest;
+import com.matstar.rating.api.dto.RestaurantRatingBadgeResponse;
 import com.matstar.rating.api.dto.RestaurantRatingsResponse;
 import com.matstar.restaurant.api.dto.RestaurantResolveRequest;
 import com.matstar.restaurant.api.dto.RestaurantResponse;
 import com.matstar.restaurant.service.RestaurantService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 
 @Service
@@ -38,6 +42,10 @@ public class RatingService {
 
     public MyRatingPageResponse getMyRatings(Long profileId, String cursor, int size) {
         return ratingQueryService.getMyRatings(profileId, cursor, size);
+    }
+
+    public List<RestaurantRatingBadgeResponse> getMyRatingBadges(Long profileId, RestaurantRatingBadgeRequest request) {
+        return ratingQueryService.getMyRatingBadges(profileId, request);
     }
 
     public RestaurantMyRatingResponse getMyRestaurantRating(Long profileId, Long restaurantId) {

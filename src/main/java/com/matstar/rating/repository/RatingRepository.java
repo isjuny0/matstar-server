@@ -1,6 +1,7 @@
 package com.matstar.rating.repository;
 
 import com.matstar.rating.entity.RatingEntity;
+import com.matstar.rating.api.dto.RestaurantRatingBadgeResponse;
 import com.matstar.auth.profile.entity.ProfileStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -56,6 +57,34 @@ public interface RatingRepository extends JpaRepository<RatingEntity, Long> {
             where rating.profile.id = :profileId
             """)
     MyRatingSummaryView getMyRatingSummary(@Param("profileId") Long profileId);
+
+    @Query("""
+            select new com.matstar.rating.api.dto.RestaurantRatingBadgeResponse(
+                restaurant.id, restaurant.provider, restaurant.providerPlaceId, rating.score)
+            from RatingEntity rating
+            join rating.restaurant restaurant
+            where rating.profile.id = :profileId
+              and restaurant.provider = :provider
+              and restaurant.providerPlaceId in :placeIds
+            """)
+    List<RestaurantRatingBadgeResponse> findMyRatingBadgesByPlaces(
+            @Param("profileId") Long profileId,
+            @Param("provider") String provider,
+            @Param("placeIds") List<String> placeIds
+    );
+
+    @Query("""
+            select new com.matstar.rating.api.dto.RestaurantRatingBadgeResponse(
+                restaurant.id, restaurant.provider, restaurant.providerPlaceId, rating.score)
+            from RatingEntity rating
+            join rating.restaurant restaurant
+            where rating.profile.id = :profileId
+              and restaurant.id in :restaurantIds
+            """)
+    List<RestaurantRatingBadgeResponse> findMyRatingBadgesByRestaurantIds(
+            @Param("profileId") Long profileId,
+            @Param("restaurantIds") List<Long> restaurantIds
+    );
 
     @Query("""
             select distinct rating
