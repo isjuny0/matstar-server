@@ -8,6 +8,7 @@ import com.matstar.global.exception.GlobalErrorCode;
 import com.matstar.rating.api.dto.MyRatingPageResponse;
 import com.matstar.rating.api.dto.MyRatingResponse;
 import com.matstar.rating.api.dto.RatingListResponse;
+import com.matstar.rating.api.dto.RestaurantMyRatingResponse;
 import com.matstar.rating.api.dto.RestaurantRatingsResponse;
 import com.matstar.rating.entity.RatingEntity;
 import com.matstar.rating.repository.MyRatingSummaryView;
@@ -75,12 +76,20 @@ public class RatingQueryService {
     }
 
     @Transactional(readOnly = true)
+    public RestaurantMyRatingResponse getMyRestaurantRating(Long profileId, Long restaurantId) {
+        loadProfile(profileId);
+        RestaurantEntity restaurant = loadRestaurant(restaurantId);
+        return new RestaurantMyRatingResponse(
+                restaurant.getId(),
+                findMyRestaurantRating(profileId, restaurantId)
+        );
+    }
+
+    @Transactional(readOnly = true)
     public RestaurantRatingsResponse getRestaurantRatings(Long profileId, Long restaurantId) {
         loadProfile(profileId);
         RestaurantEntity restaurant = loadRestaurant(restaurantId);
-        RatingListResponse myRating = ratingRepository.findMyByRestaurantIdAndProfileId(profileId, restaurantId)
-                .map(ratingResponseMapper::toRatingListResponse)
-                .orElse(null);
+        RatingListResponse myRating = findMyRestaurantRating(profileId, restaurantId);
         List<RatingListResponse> friendRatings = ratingRepository.findVisibleFriendRatingsByRestaurantIdOrderByVisitedAtDescIdDesc(
                         profileId,
                         restaurantId,
@@ -98,6 +107,12 @@ public class RatingQueryService {
                 myRating,
                 friendRatings
         );
+    }
+
+    private RatingListResponse findMyRestaurantRating(Long profileId, Long restaurantId) {
+        return ratingRepository.findMyByRestaurantIdAndProfileId(profileId, restaurantId)
+                .map(ratingResponseMapper::toRatingListResponse)
+                .orElse(null);
     }
 
     private ProfileEntity loadProfile(Long profileId) {

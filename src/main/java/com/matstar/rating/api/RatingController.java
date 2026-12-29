@@ -6,6 +6,7 @@ import com.matstar.global.dto.SuccessMessage;
 import com.matstar.rating.api.dto.RatingCreateRequest;
 import com.matstar.rating.api.dto.MyRatingPageResponse;
 import com.matstar.rating.api.dto.RatingResponse;
+import com.matstar.rating.api.dto.RestaurantMyRatingResponse;
 import com.matstar.rating.api.dto.RestaurantRatingsResponse;
 import com.matstar.rating.api.dto.RatingUpdateRequest;
 import com.matstar.rating.service.RatingService;
@@ -57,6 +58,17 @@ public class RatingController {
         return ResponseDto.ofSuccess(
                 SuccessMessage.OPERATION_SUCCESS,
                 ratingService.getRestaurantRatings(profilePrincipal.profileId(), restaurantId)
+        );
+    }
+
+    @GetMapping("/restaurants/{restaurantId}/me")
+    public ResponseDto<RestaurantMyRatingResponse> myRatingByRestaurant(
+            @AuthenticationPrincipal ProfilePrincipal profilePrincipal,
+            @Positive @PathVariable Long restaurantId
+    ) {
+        return ResponseDto.ofSuccess(
+                SuccessMessage.OPERATION_SUCCESS,
+                ratingService.getMyRestaurantRating(profilePrincipal.profileId(), restaurantId)
         );
     }
 

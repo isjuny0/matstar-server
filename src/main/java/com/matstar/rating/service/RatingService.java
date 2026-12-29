@@ -5,6 +5,7 @@ import com.matstar.rating.api.dto.MyRatingPageResponse;
 import com.matstar.rating.api.dto.RatingCreateRequest;
 import com.matstar.rating.api.dto.RatingResponse;
 import com.matstar.rating.api.dto.RatingUpdateRequest;
+import com.matstar.rating.api.dto.RestaurantMyRatingResponse;
 import com.matstar.rating.api.dto.RestaurantRatingsResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,10 @@ public class RatingService {
 
     public MyRatingPageResponse getMyRatings(Long profileId, String cursor, int size) {
         return ratingQueryService.getMyRatings(profileId, cursor, size);
+    }
+
+    public RestaurantMyRatingResponse getMyRestaurantRating(Long profileId, Long restaurantId) {
+        return ratingQueryService.getMyRestaurantRating(profileId, restaurantId);
     }
 
     public RestaurantRatingsResponse getRestaurantRatings(Long profileId, Long restaurantId) {
