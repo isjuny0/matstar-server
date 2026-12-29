@@ -18,9 +18,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 @Component
@@ -28,12 +33,19 @@ import java.util.function.Function;
 public class KakaoLocalRestaurantClient {
 
     private static final String PROVIDER = "KAKAO";
+    private static final String FOOD_CATEGORY_GROUP_CODE = "FD6";
     private static final String CAFE_CATEGORY_GROUP_CODE = "CE7";
-    private static final List<String> SUPPORTED_CATEGORY_GROUP_CODES = List.of("FD6", CAFE_CATEGORY_GROUP_CODE);
+    private static final List<String> SUPPORTED_CATEGORY_GROUP_CODES = List.of(FOOD_CATEGORY_GROUP_CODE, CAFE_CATEGORY_GROUP_CODE);
     private static final int MAX_PAGE_SIZE = 15;
     private static final String DEFAULT_BASE_URL = "https://dapi.kakao.com";
 
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(5);
+
     private final ObjectMapper objectMapper;
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(CONNECT_TIMEOUT)
+            .build();
 
     @Value("${kakao.local.rest-api-key:}")
     private String restApiKey;
@@ -44,21 +56,33 @@ public class KakaoLocalRestaurantClient {
     public List<RestaurantEntity> searchNearby(double latitude, double longitude, int radiusMeters, int limit) {
         validateConfiguration();
 
-        Map<String, RestaurantEntity> restaurantsByPlaceId = new LinkedHashMap<>();
         int pageSize = Math.min(limit, MAX_PAGE_SIZE);
-        for (String categoryGroupCode : SUPPORTED_CATEGORY_GROUP_CODES) {
-            String uri = nearbySearchUri(latitude, longitude, radiusMeters, pageSize, categoryGroupCode);
-            RestaurantPage firstPage = fetchRestaurantPage(uri);
-            addRestaurants(restaurantsByPlaceId, firstPage.restaurants());
+        CompletableFuture<List<RestaurantEntity>> food = searchNearbyCategory(
+                nearbySearchUri(latitude, longitude, radiusMeters, pageSize, FOOD_CATEGORY_GROUP_CODE), limit);
+        CompletableFuture<List<RestaurantEntity>> cafes = searchNearbyCategory(
+                nearbySearchUri(latitude, longitude, radiusMeters, pageSize, CAFE_CATEGORY_GROUP_CODE), limit);
 
-            // The nearby endpoint allows up to 20. Kakao's page size stays
-            // <= 15; only this expanded path can request the second page.
-            if (limit > MAX_PAGE_SIZE && firstPage.hasNextPage()) {
-                RestaurantPage secondPage = fetchRestaurantPage(uri + "&page=2");
-                addRestaurants(restaurantsByPlaceId, secondPage.restaurants());
+        // Merge in the original category/page order regardless of response completion order.
+        return await(food.thenCombine(cafes, (foodRestaurants, cafeRestaurants) -> {
+            Map<String, RestaurantEntity> restaurantsByPlaceId = new LinkedHashMap<>();
+            addRestaurants(restaurantsByPlaceId, foodRestaurants);
+            addRestaurants(restaurantsByPlaceId, cafeRestaurants);
+            return List.copyOf(restaurantsByPlaceId.values());
+        }));
+    }
+
+    private CompletableFuture<List<RestaurantEntity>> searchNearbyCategory(String uri, int limit) {
+        return fetchRestaurantPage(uri).thenCompose(firstPage -> {
+            if (limit <= MAX_PAGE_SIZE || !firstPage.hasNextPage()) {
+                return CompletableFuture.completedFuture(firstPage.restaurants());
             }
-        }
-        return List.copyOf(restaurantsByPlaceId.values());
+
+            return fetchRestaurantPage(uri + "&page=2").thenApply(secondPage -> {
+                List<RestaurantEntity> restaurants = new ArrayList<>(firstPage.restaurants());
+                restaurants.addAll(secondPage.restaurants());
+                return restaurants;
+            });
+        });
     }
 
     private String nearbySearchUri(
@@ -108,7 +132,7 @@ public class KakaoLocalRestaurantClient {
     private List<RestaurantEntity> fetchByCategoryGroup(Function<String, String> uriBuilder) {
         Map<String, RestaurantEntity> restaurantsByPlaceId = new LinkedHashMap<>();
         for (String categoryGroupCode : SUPPORTED_CATEGORY_GROUP_CODES) {
-            RestaurantPage page = fetchRestaurantPage(uriBuilder.apply(categoryGroupCode));
+            RestaurantPage page = await(fetchRestaurantPage(uriBuilder.apply(categoryGroupCode)));
             addRestaurants(restaurantsByPlaceId, page.restaurants());
         }
         return List.copyOf(restaurantsByPlaceId.values());
@@ -128,18 +152,37 @@ public class KakaoLocalRestaurantClient {
         }
     }
 
-    private RestaurantPage fetchRestaurantPage(String uri) {
+    private CompletableFuture<RestaurantPage> fetchRestaurantPage(String uri) {
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(uri))
                     .header("Authorization", "KakaoAK " + restApiKey)
+                    .timeout(REQUEST_TIMEOUT)
                     .GET()
                     .build();
-            HttpResponse<String> response = HttpClient.newHttpClient()
-                    .send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new ApiException(GlobalErrorCode.INTERNAL_SERVER_ERROR);
-            }
 
+            CompletableFuture<HttpResponse<String>> response = httpClient.sendAsync(
+                    request, HttpResponse.BodyHandlers.ofString());
+
+            // Also bound body consumption, not just the wait for the response headers.
+            return response.copy()
+                    .orTimeout(REQUEST_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
+                    .whenComplete((result, failure) -> {
+                        if (failure != null) {
+                            response.cancel(true);
+                        }
+                    })
+                    .thenApply(this::parseRestaurantPage);
+        } catch (RuntimeException ex) {
+            return CompletableFuture.failedFuture(new ApiException(GlobalErrorCode.INTERNAL_SERVER_ERROR));
+        }
+    }
+
+    private RestaurantPage parseRestaurantPage(HttpResponse<String> response) {
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new ApiException(GlobalErrorCode.INTERNAL_SERVER_ERROR);
+        }
+
+        try {
             KakaoLocalSearchResponse kakaoResponse = objectMapper.readValue(response.body(), KakaoLocalSearchResponse.class);
             List<RestaurantEntity> restaurants = kakaoResponse.documents().stream()
                     .filter(document -> document.id() != null && !document.id().isBlank())
@@ -160,12 +203,18 @@ public class KakaoLocalRestaurantClient {
             boolean hasNextPage = kakaoResponse.meta() != null
                     && Boolean.FALSE.equals(kakaoResponse.meta().isEnd());
             return new RestaurantPage(restaurants, hasNextPage);
+        } catch (IOException | RuntimeException ex) {
+            throw new ApiException(GlobalErrorCode.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private <T> T await(CompletableFuture<T> result) {
+        try {
+            return result.get();
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new ApiException(GlobalErrorCode.INTERNAL_SERVER_ERROR);
-        } catch (IOException ex) {
-            throw new ApiException(GlobalErrorCode.INTERNAL_SERVER_ERROR);
-        } catch (RuntimeException ex) {
+        } catch (ExecutionException ex) {
             throw new ApiException(GlobalErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
